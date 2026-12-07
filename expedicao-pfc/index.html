@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Expedição PFC</title>
+<style>
+  :root{--navy:#1F4E8D;--blue:#2C6CC3;--light:#D9ECEE;--orange:#F7A93B;--green:#3F8F3A;--bad:#D6453D;--purple:#9B5DE5}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Arial,Helvetica,sans-serif;color:var(--navy);background:#f6fbfb;
+    background-image:linear-gradient(#e3eff0 1px,transparent 1px),linear-gradient(90deg,#e3eff0 1px,transparent 1px);background-size:28px 28px;min-height:100vh}
+  .wrap{max-width:760px;margin:0 auto;padding:14px}
+  h1{margin:4px 0;font-size:clamp(24px,6vw,36px);text-align:center}
+  .card{background:#fff;border-radius:18px;padding:16px;box-shadow:0 2px 8px rgba(31,78,141,.15);margin-bottom:12px}
+  .center{text-align:center}
+  .txt{font-size:clamp(17px,4vw,21px);font-weight:bold;line-height:1.45;margin:6px 0}
+  .top{display:flex;justify-content:space-between;align-items:center;font-weight:bold;gap:8px;margin-bottom:6px;flex-wrap:wrap}.top .score{white-space:nowrap}
+  .score{background:var(--navy);color:#fff;border-radius:20px;padding:4px 14px}
+  .track{position:relative;display:flex;justify-content:space-between;align-items:center;margin:4px 6px 14px}
+  .track:before{content:"";position:absolute;left:12px;right:12px;top:50%;height:6px;background:var(--light);border-radius:3px;transform:translateY(-50%)}
+  .stop{position:relative;width:34px;height:34px;border-radius:50%;background:#fff;border:3px solid var(--light);display:flex;align-items:center;justify-content:center;font-weight:bold;font-size:15px}
+  .stop.done{background:var(--orange);border-color:var(--orange)}
+  .stop.now{border-color:var(--blue);background:var(--blue);color:#fff;transform:scale(1.2)}
+  .stop.lost{background:#e8c9c7;border-color:#e8c9c7}
+  .badge{display:inline-block;background:var(--purple);color:#fff;border-radius:20px;padding:3px 12px;font-size:14px;font-weight:bold}
+  .visual{background:var(--light);border-radius:14px;padding:10px;margin:10px 0;text-align:center;font-size:clamp(22px,6vw,34px);line-height:1.5}
+  .visual small{display:block;font-size:15px;color:var(--navy);font-weight:bold}
+  .slot{display:inline-block;min-width:54px;padding:4px 10px;margin:3px;border-radius:12px;background:#fff;border:3px dashed var(--blue);font-weight:bold;font-size:26px}
+  .tile{display:inline-block;min-width:46px;padding:4px 10px;margin:3px;border-radius:12px;background:var(--blue);color:#fff;font-weight:bold;font-size:26px}
+  .bubble{background:#fff;border-radius:16px;padding:10px 14px;font-size:clamp(17px,4vw,20px);display:inline-block;border:3px solid var(--blue)}
+  input[type=number]{font:inherit;font-size:28px;font-weight:bold;width:130px;text-align:center;padding:10px;border:4px solid var(--blue);border-radius:14px;color:var(--navy)}
+  button{font:inherit;font-weight:bold;font-size:18px;border-radius:14px;padding:12px 20px;cursor:pointer;min-height:48px;background:#fff;color:var(--navy);border:3px solid var(--blue)}
+  button.main{background:var(--orange);border-color:var(--orange)}
+  button.hint{border-color:var(--purple);color:var(--purple)}
+  button:disabled{opacity:.45;cursor:default}
+  .row{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;align-items:center;margin:12px 0}
+  .opts{display:grid;gap:10px;margin:10px 0}
+  .opts button{text-align:left}
+  .msg{font-weight:bold;min-height:24px;margin:6px 0;line-height:1.4}
+  .no{color:var(--bad)}.ok{color:var(--green)}.hintbox{background:#f3e9ff;border-radius:12px;padding:8px 12px;color:#5b2e9e;font-weight:bold;margin:8px 0}
+  .explain{background:#eef7e9;border-radius:14px;padding:10px 14px;font-size:clamp(16px,3.8vw,19px);line-height:1.5;margin:10px 0}
+  .shake{animation:shake .4s}
+  @keyframes shake{25%{transform:translateX(-7px)}75%{transform:translateX(7px)}}
+  .fx{position:fixed;pointer-events:none;font-size:28px;animation:up 1.3s ease-out forwards;z-index:9}
+  @keyframes up{from{opacity:1;transform:translateY(0) scale(.6)}to{opacity:0;transform:translateY(-220px) scale(1.4)}}
+  .big{font-size:clamp(34px,10vw,56px);margin:6px 0}
+  input.name{font:inherit;font-size:20px;padding:10px;border:3px solid var(--blue);border-radius:12px;width:min(100%,320px);text-align:center;color:var(--navy)}
+  svg{max-width:100%;height:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🧭 Expedição PFC</h1>
+  <div id="app"></div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const rnd = (a,b) => a + Math.floor(Math.random()*(b-a+1));
+const shuffle = a => a.map(v=>[Math.random(),v]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]);
+const rep = (e,n) => Array(n).fill(e).join('');
+
+/* ---------- Geradores: cada partida sorteia números novos ---------- */
+const GENS = [
+  function(){ // 1. Duas etapas
+    const a=rnd(3,5), b=rnd(2,4);
+    return { tipo:'num', emoji:'🎒', titulo:'A loja de material',
+      visual:`<small>Mochilas</small>${rep('🎒',a)}<small>Estojos</small>${rep('✏️',b)}`,
+      texto:`Na loja de material escolar há ${a} modelos de mochila e ${b} modelos de estojo. Quantas compras diferentes podemos fazer, levando 1 mochila e 1 estojo?`,
+      resposta:a*b, traps:{[a+b]:'Você somou! Cada mochila pode ser combinada com cada estojo. Que operação representa isso?'},
+      dica:`Escolha uma mochila: com ela, quantos estojos podem ser combinados? E isso vale para cada mochila.`,
+      explica:`Etapa 1: ${a} mochilas. Etapa 2: ${b} estojos.<br><b>${a} × ${b} = ${a*b}</b> compras diferentes.` };
+  },
+  function(){ // 2. Caminhos com 3 etapas
+    const a=rnd(2,3), b=rnd(2,4), c=rnd(2,3);
+    const nodes=['A','B','C','D'], ks=[a,b,c], xs=[50,190,330,470];
+    let paths='';
+    ks.forEach((k,i)=>{
+      for(let j=0;j<k;j++){
+        const off=(j-(k-1)/2)*34;
+        paths+=`<path d="M${xs[i]+22} 70 Q ${(xs[i]+xs[i+1])/2} ${70+off*2} ${xs[i+1]-22} 70" stroke="#2C6CC3" stroke-width="3" fill="none"/>`;
+      }
+    });
+    const circ=nodes.map((n,i)=>`<circle cx="${xs[i]}" cy="70" r="22" fill="#1F4E8D"/><text x="${xs[i]}" y="71" fill="#fff" font-size="22" font-weight="bold" text-anchor="middle" dominant-baseline="central">${n}</text>`).join('');
+    return { tipo:'num', emoji:'🗺️', titulo:'O mapa do tesouro',
+      visual:`<svg viewBox="0 0 520 140">${paths}${circ}</svg>`,
+      texto:`Para chegar ao tesouro, um explorador vai de A até D, passando por B e por C. De A a B há ${a} caminhos, de B a C há ${b} e de C a D há ${c}. Quantos trajetos diferentes existem de A até D?`,
+      resposta:a*b*c, traps:{[a+b+c]:'Você somou os caminhos. Mas cada trecho se combina com os outros. Pense em etapas que acontecem uma depois da outra.'},
+      dica:`São três etapas seguidas. Quantas opções existem em cada uma?`,
+      explica:`Três etapas: A→B, B→C e C→D.<br><b>${a} × ${b} × ${c} = ${a*b*c}</b> trajetos.` };
+  },
+  function(){ // 3. Sem repetição
+    const n=rnd(4,6), sy=['★','●','▲','■','♦','♥'].slice(0,n);
+    return { tipo:'num', emoji:'🔐', titulo:'O cadeado secreto',
+      visual:`<small>Símbolos disponíveis</small>${sy.map(s=>`<span class="tile">${s}</span>`).join('')}<small>Senha</small><span class="slot">?</span><span class="slot">?</span>`,
+      texto:`Um cadeado tem uma senha de 2 símbolos, escolhidos entre os ${n} acima. A senha <u>não pode repetir</u> o mesmo símbolo. Quantas senhas diferentes são possíveis?`,
+      resposta:n*(n-1), traps:{[n*n]:'Você contou como se pudesse repetir. Depois de usar um símbolo na 1ª posição, sobram quantos para a 2ª?'},
+      dica:`Na 1ª posição você tem ${n} opções. Escolhido um símbolo, quantos restam para a 2ª posição?`,
+      explica:`1ª posição: ${n} opções. 2ª posição: ${n-1} opções (um já foi usado).<br><b>${n} × ${n-1} = ${n*(n-1)}</b> senhas.` };
+  },
+  function(){ // 4. Pergunta inversa
+    const x=rnd(3,6), b=rnd(3,5), t=x*b;
+    return { tipo:'num', emoji:'🕵️', titulo:'O detetive de números',
+      visual:`<span class="slot">?</span> camisetas × <span class="tile">${b}</span> bermudas = <span class="tile" style="background:#F7A93B;color:#1F4E8D">${t}</span> looks`,
+      texto:`Uma loja tem algumas camisetas e ${b} bermudas. Com elas dá para montar ${t} looks diferentes (1 camiseta e 1 bermuda). Quantas camisetas a loja tem?`,
+      resposta:x, traps:{[t-b]:'Você subtraiu. Lembre: o total é o produto das opções. Qual número vezes '+b+' dá '+t+'?'},
+      dica:`O total de looks é (camisetas) × ${b}. Que número multiplicado por ${b} dá ${t}?`,
+      explica:`Total = camisetas × bermudas, ou seja, ? × ${b} = ${t}.<br>${t} ÷ ${b} = <b>${x} camisetas</b>.` };
+  },
+  function(){ // 5. Encontre o erro (múltipla escolha)
+    const a=rnd(3,5), b=rnd(3,5);
+    const certa=`Está errado: o correto é multiplicar, ${a} × ${b} = ${a*b} looks.`;
+    const opcoes=shuffle([
+      certa,
+      `Está certo: ${a} + ${b} = ${a+b} looks.`,
+      `Está errado: o correto é subtrair, ${a} − ${b}.`,
+      `Está errado: o correto é dividir, ${a*b} ÷ ${a} = ${b} looks.`
+    ]);
+    return { tipo:'mc', emoji:'🔎', titulo:'Cadê o erro?',
+      visual:`<div class="bubble">👧 Bia: “Tenho ${a} blusas e ${b} saias, então posso montar ${a} + ${b} = ${a+b} looks diferentes.”</div>`,
+      texto:`Bia usou 1 blusa e 1 saia em cada look. O que você diz sobre o cálculo dela?`,
+      opcoes, resposta:certa,
+      dica:`Cada blusa pode ser usada com todas as saias. Isso é somar opções ou multiplicar etapas?`,
+      explica:`Escolher a blusa é uma etapa e escolher a saia é outra. Pelo PFC, multiplicamos:<br><b>${a} × ${b} = ${a*b}</b> looks.` };
+  },
+  function(){ // 6. Com restrição
+    const n=rnd(4,6), pares=Math.floor(n/2), dig=Array.from({length:n},(_,i)=>i+1);
+    const evens=dig.filter(d=>d%2===0);
+    return { tipo:'num', emoji:'🏆', titulo:'Desafio final',
+      visual:`<small>Algarismos</small>${dig.map(d=>`<span class="tile">${d}</span>`).join('')}<small>Número par de 2 algarismos diferentes</small><span class="slot">?</span><span class="slot">?</span>`,
+      texto:`Com os algarismos acima, quantos números <u>pares</u> de 2 algarismos <u>diferentes</u> podemos formar?`,
+      resposta:pares*(n-1), traps:{[n*(n-1)]:'Esse é o total de números, pares e ímpares. Aqui só valem os pares!', [n*n]:'Os algarismos não podem se repetir, e o número precisa ser par.'},
+      dica:`Comece pela posição com restrição: para o número ser par, quais algarismos podem ficar na unidade? Depois conte as opções da dezena.`,
+      explica:`Unidade (par): ${evens.join(', ')} → <b>${pares}</b> opções.<br>Dezena: sobram ${n-1} algarismos → <b>${n-1}</b> opções.<br><b>${pares} × ${n-1} = ${pares*(n-1)}</b> números.` };
+  }
+];
+
+/* ---------- Estado ---------- */
+let G = null;
+const NOMES=['','1','2','3','4','5','6'];
+
+function novoJogo(nome){
+  G={nome:nome||'', i:0, score:0, streak:0, qs:GENS.map(f=>f()), tries:0, hint:false, estado:'q', res:[], msg:'', msgCls:'', pts:0};
+  render();
+}
+
+function fx(emojis){
+  for(let k=0;k<16;k++){
+    const s=document.createElement('span'); s.className='fx'; s.textContent=emojis[k%emojis.length];
+    s.style.left=(10+Math.random()*80)+'vw'; s.style.top=(55+Math.random()*30)+'vh'; s.style.animationDelay=(Math.random()*.3)+'s';
+    document.body.appendChild(s); setTimeout(()=>s.remove(),1800);
+  }
+}
+
+function track(){
+  return `<div class="track">${G.qs.map((q,i)=>{
+    const r=G.res[i];
+    const cls=i===G.i&&G.estado!=='fim'?'now':(r===undefined?'':(r.ok?'done':'lost'));
+    return `<div class="stop ${cls}">${r!==undefined?(r.ok?'✓':'✗'):(i+1)}</div>`;
+  }).join('')}</div>`;
+}
+
+function render(){
+  const app=$('#app');
+  if(!G){
+    app.innerHTML=`<div class="card center"><p class="txt">Você é um explorador e precisa resolver <b>6 enigmas</b> de contagem para chegar ao tesouro! 💎</p>
+      <p class="txt">Os números mudam a cada partida, então não adianta copiar: <b>pense</b>!</p>
+      <p><input class="name" id="nome" placeholder="Digite seu nome" maxlength="24"></p>
+      <button class="main" id="go">Começar a expedição</button></div>`;
+    $('#go').onclick=()=>novoJogo($('#nome').value.trim());
+    $('#nome').onkeydown=e=>{if(e.key==='Enter')$('#go').click();};
+    return;
+  }
+  if(G.estado==='fim') return renderFim();
+  const q=G.qs[G.i];
+  let area='';
+  if(G.estado==='q'){
+    area = q.tipo==='num'
+      ? `<div class="row"><input type="number" id="resp" inputmode="numeric" min="0" placeholder="?" autocomplete="off"></div>`
+      : `<div class="opts">${q.opcoes.map((o,j)=>`<button data-o="${j}">${o}</button>`).join('')}</div>`;
+    area += `<div class="row">${q.tipo==='num'?'<button class="main" id="ok">Responder</button>':''}<button class="hint" id="dica" ${G.hint?'disabled':''}>💡 Dica (−20)</button></div>
+      <div id="hintbox">${G.hint?`<div class="hintbox">💡 ${q.dica}</div>`:''}</div>`;
+  } else {
+    const ok=G.res[G.i].ok;
+    area=`<div class="explain">${ok?`<b>✅ Muito bem! +${G.pts} pontos${G.bonus?` (inclui +${G.bonus} de sequência 🔥)`:''}</b>`:`<b>A resposta era ${q.tipo==='mc'?'a alternativa correta abaixo':q.resposta}.</b> Veja como pensar:`}<br>${ok?'':''}${q.explica}</div>
+      <div class="row"><button class="main" id="prox">${G.i<G.qs.length-1?'Próximo enigma ➜':'Chegar ao tesouro 💎'}</button></div>`;
+  }
+  app.innerHTML=`${track()}
+    <div class="card" id="card"><div class="top"><span class="badge">${q.emoji} ${G.i+1}/6 · ${q.titulo}</span><span class="score">⭐ ${G.score}${G.streak>1?` · 🔥${G.streak}`:''}</span></div>
+      <p class="txt">${q.texto}</p><div class="visual">${q.visual}</div>
+      ${area}<div class="msg ${G.msgCls}" id="msg">${G.msg}</div></div>`;
+  bind();
+}
+
+function bind(){
+  const q=G.qs[G.i];
+  const ok=$('#ok'), inp=$('#resp');
+  if(inp){ inp.focus(); inp.onkeydown=e=>{if(e.key==='Enter')ok.click();}; }
+  if(ok) ok.onclick=()=>{ const v=inp.value.trim(); if(v==='')return say('Digite um número.','no'); verificar(+v); };
+  document.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>verificar(q.opcoes[+b.dataset.o],b));
+  const d=$('#dica'); if(d) d.onclick=()=>{ G.hint=true; render(); };
+  const p=$('#prox'); if(p) p.onclick=()=>{ if(G.i<G.qs.length-1){G.i++;G.tries=0;G.hint=false;G.estado='q';G.msg='';G.msgCls='';render();} else {G.estado='fim';render();} };
+}
+
+function say(t,c){ G.msg=t; G.msgCls=c; const m=$('#msg'); if(m){m.textContent=t;m.className='msg '+c;} }
+
+function verificar(v,btn){
+  const q=G.qs[G.i];
+  if(v===q.resposta){
+    const base=[100,70,40][G.tries];
+    G.bonus = G.tries===0 ? 10*G.streak : 0;
+    G.pts=Math.max(10, base-(G.hint?20:0))+G.bonus;
+    G.score+=G.pts; G.streak = G.tries===0 ? G.streak+1 : 0;
+    G.res[G.i]={ok:true,tries:G.tries};
+    G.estado='r'; G.msg=''; fx(['🎉','⭐','✨']); render();
+  } else {
+    G.tries++;
+    const c=$('#card'); c.classList.remove('shake'); void c.offsetWidth; c.classList.add('shake');
+    if(G.tries>=3){
+      G.res[G.i]={ok:false,tries:3}; G.streak=0; G.pts=0; G.estado='r'; G.msg=''; render(); return;
+    }
+    if(btn) btn.disabled=true;
+    let t = (q.traps&&q.traps[v]) || 'Ainda não. Releia o enunciado e pense em quantas opções existem em cada etapa.';
+    if(G.tries===2 && !G.hint){ G.hint=true; $('#hintbox').innerHTML=`<div class="hintbox">💡 ${q.dica}</div>`; const d=$('#dica'); if(d)d.disabled=true; t+=' (Dica liberada!)'; }
+    say(t+` Tentativas restantes: ${3-G.tries}.`,'no');
+    const inp=$('#resp'); if(inp){inp.value='';inp.focus();}
+  }
+}
+
+function renderFim(){
+  const certas=G.res.filter(r=>r.ok).length, primeira=G.res.filter(r=>r.ok&&r.tries===0).length;
+  const t = G.score>=600?['🏆','Mestre da Contagem']:G.score>=400?['🧭','Navegador Experiente']:G.score>=200?['🗺️','Explorador']:['🌱','Aprendiz de Explorador'];
+  fx(['🎉','💎','⭐']);
+  $('#app').innerHTML=`${track()}<div class="card center"><div class="big">${t[0]}</div>
+    <p class="txt">${G.nome?G.nome+', você é ':'Você é '}<u>${t[1]}</u>!</p>
+    <p class="txt">⭐ ${G.score} pontos<br>✅ ${certas} de 6 enigmas · 🎯 ${primeira} de primeira</p>
+    <div class="explain" style="text-align:left"><b>O que você descobriu:</b><br>Quando as escolhas acontecem em etapas, multiplicamos o número de opções de cada etapa. Se há restrição, comece por ela!</div>
+    <p class="txt" style="font-size:15px">Mostre esta tela ao professor 😉</p>
+    <button class="main" id="again">Jogar de novo (números novos)</button></div>`;
+  $('#again').onclick=()=>novoJogo(G.nome);
+}
+render();
+</script>
+</body>
+</html>
