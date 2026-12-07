@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Construtor de Árvores de Possibilidades</title>
+<style>
+  :root{--navy:#1F4E8D;--blue:#2C6CC3;--light:#D9ECEE;--orange:#F7A93B;--green:#4E8B3A;--bad:#D6453D}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Arial,Helvetica,sans-serif;color:var(--navy);background:#f6fbfb;
+    background-image:linear-gradient(#e3eff0 1px,transparent 1px),linear-gradient(90deg,#e3eff0 1px,transparent 1px);background-size:28px 28px}
+  .wrap{max-width:980px;margin:0 auto;padding:14px}
+  h1{margin:6px 0 2px;font-size:clamp(22px,5vw,34px);text-align:center}
+  .sub{text-align:center;margin:0 0 10px;font-weight:bold;color:var(--blue)}
+  .card{background:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 2px 8px rgba(31,78,141,.15);margin-bottom:12px}
+  .bar{display:flex;justify-content:space-between;align-items:center;gap:8px;font-weight:bold;flex-wrap:wrap}
+  .stars{font-size:22px;letter-spacing:2px}
+  .enun{font-size:clamp(16px,3.6vw,20px);font-weight:bold;line-height:1.4;margin:8px 0 0}
+  .treebox{background:var(--light);border-radius:18px;padding:8px;overflow-x:auto;margin-bottom:12px}
+  svg{display:block;margin:0 auto;min-width:0}
+  .node rect{rx:12;ry:12}
+  .node text{font-weight:bold;font-size:15px;text-anchor:middle;dominant-baseline:central;pointer-events:none}
+  .node.pop{animation:pop .45s ease-out both}
+  @keyframes pop{from{opacity:0;transform:scale(.6)}to{opacity:1;transform:scale(1)}}
+  .edge{stroke:var(--blue);stroke-width:3;stroke-linecap:round;fill:none}.edge.fade{animation:fade .5s both}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .leaf{cursor:pointer}
+  .leaf.counting rect{stroke:var(--orange);stroke-width:3}
+  .leaf.counted rect{fill:var(--orange)!important}
+  .leaf.counted text{fill:var(--navy)!important}
+  .badge circle{fill:var(--navy)}.badge text{fill:#fff;font-weight:bold;font-size:13px;text-anchor:middle;dominant-baseline:central}
+    .chips{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
+  button{font:inherit;font-weight:bold;border:0;border-radius:14px;padding:12px 18px;cursor:pointer;background:#fff;color:var(--navy);
+    border:3px solid var(--blue);font-size:17px;min-height:48px}
+  button.sel{background:var(--blue);color:#fff}
+  button.main{background:var(--orange);border-color:var(--orange);color:var(--navy);font-size:18px}
+  button:disabled{opacity:.5;cursor:default}
+  .msg{min-height:26px;font-weight:bold;margin:6px 0}
+  .ok{color:var(--green)}.no{color:var(--bad)}
+  .shake{animation:shake .4s}
+  @keyframes shake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
+  .big{font-size:clamp(26px,7vw,44px);text-align:center;margin:8px 0}
+  .center{text-align:center}
+  .tag{display:inline-block;background:var(--navy);color:#fff;border-radius:20px;padding:3px 12px;font-size:14px;font-weight:bold}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>🌳 Construtor de Árvores</h1>
+  <p class="sub">Monte a árvore de possibilidades e descubra quantos caminhos existem!</p>
+  <div id="app"></div>
+</div>
+
+<script>
+const LEVELS = [
+  { titulo: "Guarda-roupa", enun: "Léo tem 2 camisetas (azul e vermelha) e 3 bermudas (preta, verde e rosa). Quantos looks diferentes ele pode montar?",
+    steps: [ {nome:"camiseta", ok:["Azul","Vermelha"], extra:["Amarela"]},
+             {nome:"bermuda", ok:["Preta","Verde","Rosa"], extra:["Branca"]} ] },
+  { titulo: "Lanchonete", enun: "Na lanchonete, o lanche é montado com 1 pão (francês ou integral) e 1 recheio (queijo, frango ou ovo). Quantos lanches diferentes existem?",
+    steps: [ {nome:"pão", ok:["Francês","Integral"], extra:["Folha"]},
+             {nome:"recheio", ok:["Queijo","Frango","Ovo"], extra:["Atum"]} ] },
+  { titulo: "Sorveteria", enun: "Na sorveteria, cada sorvete leva 1 casquinha (simples ou crocante), 1 sabor (chocolate ou morango) e 1 cobertura (granulado ou calda). Quantos sorvetes diferentes podemos montar?",
+    steps: [ {nome:"casquinha", ok:["Simples","Crocante"], extra:["Copinho"]},
+             {nome:"sabor", ok:["Chocolate","Morango"], extra:["Baunilha"]},
+             {nome:"cobertura", ok:["Granulado","Calda"], extra:["Chantilly"]} ] }
+];
+const COLORS = [["#1F4E8D","#fff"],["#2C6CC3","#fff"],["#4E8B3A","#fff"],["#F7A93B","#1F4E8D"]];
+const $ = s => document.querySelector(s);
+const shuffle = a => a.map(v=>[Math.random(),v]).sort((x,y)=>x[0]-y[0]).map(x=>x[1]);
+
+let S = {lvl:0, built:0, sel:new Set(), counted:new Set(), phase:'start', errs:0, stars:[], tree:null, leaves:[], msg:'', msgCls:''};
+
+function buildTree(steps){
+  const leaves=[];
+  function rec(label,depth,path){
+    const n={label,depth,path,children:[]};
+    if(depth===steps.length){ n.leafIdx=leaves.length; leaves.push(n); return n; }
+    steps[depth].ok.forEach(o=>n.children.push(rec(o,depth+1,path.concat(o))));
+    return n;
+  }
+  const root=rec("Início",0,[]);
+  const rowH=54;
+  (function pos(n){
+    if(!n.children.length){ n.y=30+n.leafIdx*rowH; return; }
+    n.children.forEach(pos);
+    n.y=n.children.reduce((s,c)=>s+c.y,0)/n.children.length;
+  })(root);
+  return {root,leaves,h:60+leaves.length*rowH};
+}
+
+function totalOf(steps){ return steps.reduce((p,s)=>p*s.ok.length,1); }
+
+function startLevel(){
+  const L=LEVELS[S.lvl];
+  S.tree=buildTree(L.steps); S.built=0; S.sel=new Set(); S.counted=new Set(); S.errs=0; S.phase='build';
+  S.opts=L.steps.map(s=>shuffle(s.ok.concat(s.extra)));
+  S.msg='';S.msgCls=''; render();
+}
+
+function drawTree(){
+  const L=LEVELS[S.lvl], D=L.steps.length, colW=D>=3?124:150, x0=14, nodeW=D>=3?100:118, nodeH=38;
+  const totalW = x0 + D*colW + nodeW + 10;
+  const H = S.tree.h;
+  let edges='', nodes='';
+  (function walk(n){
+    const nx=x0+n.depth*colW;
+    if(n.depth<=S.built){
+      const [bg,fg]=COLORS[Math.min(n.depth,3)];
+      const isLeaf=n.depth===D;
+      const counting = isLeaf && S.phase==='count';
+      const counted = isLeaf && S.counted.has(n.leafIdx);
+      const cls='node'+(S.anim&&n.depth===S.built?' pop':'')+(isLeaf?' leaf':'')+(counting?' counting':'')+(counted?' counted':'');
+      nodes+=`<g class="${cls}" ${isLeaf?`data-leaf="${n.leafIdx}"`:''} style="transform-origin:${nx+nodeW/2}px ${n.y}px">
+        <rect x="${nx}" y="${n.y-nodeH/2}" width="${nodeW}" height="${nodeH}" fill="${bg}"/>
+        <text x="${nx+nodeW/2}" y="${n.y}" fill="${fg}">${n.label}</text></g>`;
+      if(counted) nodes+=`<g class="badge"><circle cx="${nx-2}" cy="${n.y-nodeH/2+2}" r="12"/><text x="${nx-2}" y="${n.y-nodeH/2+2}">${[...S.counted].sort((a,b)=>a-b).indexOf(n.leafIdx)+1}</text></g>`;
+      n.children.forEach(c=>{
+        if(c.depth<=S.built) edges+=`<path class="edge${S.anim&&c.depth===S.built?' fade':''}" d="M${nx+nodeW} ${n.y} C ${nx+nodeW+24} ${n.y}, ${nx+colW-24} ${c.y}, ${nx+colW} ${c.y}"/>`;
+      });
+      n.children.forEach(walk);
+    }
+  })(S.tree.root);
+  const out=`<div class="treebox"><svg viewBox="0 0 ${totalW} ${H}" width="100%" preserveAspectRatio="xMidYMin meet">${edges}${nodes}</svg></div>`;
+  S.anim=false; return out;
+}
+
+function stars(){ const total=S.stars.reduce((a,b)=>a+b,0); return '⭐'.repeat(total)+'☆'.repeat(Math.max(0,LEVELS.length*3-total)); }
+
+function render(){
+  const app=$('#app');
+  if(S.phase==='start'){
+    app.innerHTML=`<div class="card center"><p class="enun">Você vai montar árvores de possibilidades em 3 desafios.<br>
+      1) Escolha as opções certas de cada etapa 🌱<br>2) Veja a árvore crescer 🌳<br>3) Conte as folhas e descubra o total!</p>
+      <button class="main" id="go">Começar</button></div>`;
+    $('#go').onclick=()=>{S.lvl=0;S.stars=[];startLevel();};
+    return;
+  }
+  if(S.phase==='final'){
+    const t=S.stars.reduce((a,b)=>a+b,0), m=LEVELS.length*3;
+    app.innerHTML=`<div class="card center"><div class="big">🏆 Parabéns!</div>
+      <div class="stars">${stars()}</div><p class="enun">Você fez ${t} de ${m} estrelas.</p>
+      <p class="enun">Percebeu? O total de folhas sempre é o <u>produto</u> das opções de cada etapa:<br>2 × 3 = 6 · 2 × 3 = 6 · 2 × 2 × 2 = 8</p>
+      <button class="main" id="again">Jogar de novo</button></div>`;
+    $('#again').onclick=()=>{S.lvl=0;S.stars=[];startLevel();};
+    return;
+  }
+  const L=LEVELS[S.lvl];
+  let panel='';
+  if(S.phase==='build'){
+    const st=L.steps[S.built];
+    panel=`<p class="enun">Etapa ${S.built+1} de ${L.steps.length}: quais são as opções de <u>${st.nome}</u>?</p>
+      <div class="chips">${S.opts[S.built].map(o=>`<button data-o="${o}" class="${S.sel.has(o)?'sel':''}">${o}</button>`).join('')}</div>
+      <button class="main" id="grow">🌱 Fazer a árvore crescer</button>`;
+  } else if(S.phase==='count'){
+    panel=`<p class="enun">Agora conte! Toque em cada <u>folha</u> (última coluna) para contá-la.</p>
+      <p class="big">Folhas contadas: ${S.counted.size}</p>`;
+  } else if(S.phase==='answer'){
+    panel=`<p class="enun">Quantas possibilidades existem no total?</p>
+      <div class="chips">${S.answers.map(a=>`<button data-a="${a}">${a}</button>`).join('')}</div>`;
+  } else if(S.phase==='next'){
+    const f=L.steps.map(s=>s.ok.length);
+    panel=`<p class="big">${f.join(' × ')} = ${totalOf(L.steps)}</p>
+      <p class="enun center">Cada etapa multiplica o número de caminhos!</p>
+      <div class="center"><button class="main" id="next">${S.lvl<LEVELS.length-1?'Próximo desafio ➜':'Ver resultado 🏆'}</button></div>`;
+  }
+  app.innerHTML=`<div class="card"><div class="bar"><span class="tag">Desafio ${S.lvl+1}/${LEVELS.length} · ${L.titulo}</span><span class="stars">${stars()}</span></div>
+    <p class="enun">${L.enun}</p></div>
+    ${drawTree()}
+    <div class="card">${panel}<div class="msg ${S.msgCls}" id="msg">${S.msg}</div></div>`;
+  bind();
+}
+
+function say(t,c){ S.msg=t; S.msgCls=c||''; const m=$('#msg'); if(m){m.textContent=t;m.className='msg '+(c||'');} }
+function wrong(t){ S.errs++; say(t,'no'); const c=document.querySelector('.card:last-child'); if(c){c.classList.remove('shake');void c.offsetWidth;c.classList.add('shake');} }
+
+function bind(){
+  const L=LEVELS[S.lvl];
+  document.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{
+    const o=b.dataset.o; S.sel.has(o)?S.sel.delete(o):S.sel.add(o); b.classList.toggle('sel');
+  });
+  const g=$('#grow');
+  if(g) g.onclick=()=>{
+    const st=L.steps[S.built], want=new Set(st.ok);
+    const ok=S.sel.size===want.size && [...S.sel].every(x=>want.has(x));
+    if(!ok){ wrong('Releia o enunciado: escolha exatamente as opções que existem para '+st.nome+'.'); return; }
+    S.built++; S.anim=true; S.sel=new Set(); S.msg='Isso! A árvore cresceu. 🌱'; S.msgCls='ok';
+    if(S.built===L.steps.length){ S.phase='count'; S.msg='Árvore completa! 🌳'; }
+    render();
+  };
+  document.querySelectorAll('[data-leaf]').forEach(l=>l.onclick=()=>{
+    if(S.phase!=='count')return;
+    S.counted.add(+l.dataset.leaf);
+    if(S.counted.size===S.tree.leaves.length){
+      const tot=totalOf(L.steps), sum=L.steps.reduce((a,s)=>a+s.ok.length,0);
+      S.answers=shuffle([...new Set([tot,sum,tot+2,tot-1])].filter(x=>x>0));
+      S.phase='answer'; S.msg='Todas contadas! Agora responda.'; S.msgCls='ok';
+    }
+    render();
+  });
+  document.querySelectorAll('[data-a]').forEach(b=>b.onclick=()=>{
+    const tot=totalOf(L.steps);
+    if(+b.dataset.a===tot){
+      S.stars[S.lvl]=Math.max(0,3-S.errs); S.phase='next'; S.msg='Correto! 🎉'; S.msgCls='ok'; render();
+    } else { b.disabled=true; wrong('Quase! Confira o número de folhas que você contou.'); }
+  });
+  const n=$('#next');
+  if(n) n.onclick=()=>{ if(S.lvl<LEVELS.length-1){S.lvl++;startLevel();} else {S.phase='final';render();} };
+}
+render();
+</script>
+</body>
+</html>
